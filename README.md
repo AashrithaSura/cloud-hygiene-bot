@@ -278,7 +278,7 @@ SNS approval envelope, scheduled dry-run and execute), and the Streamlit
 dashboard rendered headlessly against mocked DynamoDB. Sample AWS payloads
 (EventBridge, SNS, CloudWatch) live in `tests/fixtures/`.
 
-## Notes and limitations (honest ones)
+## Notes and limitations 
 
 - EBS "available for N hours" is approximated from `CreateTime` (the EC2 API
   does not expose state-transition timestamps); the threshold is configurable.
