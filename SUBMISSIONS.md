@@ -18,6 +18,7 @@ Both PDFs are also copied flat to `C:\Users\suraa\Desktop\`.
 | **What it is** | The complete Cloud Hygiene & Cost Optimization Bot — project folder `cloud-hygiene-bot` (this folder). |
 | **PDF (hand this in)** | `docs/assignment2-submission.pdf` · Desktop: `Assignment2_Automation_AashrithaSura.pdf` |
 | **Markdown source** | `docs/assignment2-submission.md` |
+| **GitHub repository** | https://github.com/AashrithaSura/cloud-hygiene-bot (public) |
 | **Proves it works** | `python -m pytest tests/` (60 passed) · `python scripts/demo.py` (full pipeline demo) · `docs/screenshots/dashboard.png` · `docs/sample-output.txt` |
 | **No live link?** | Correct — nothing was deployed to a real AWS account. The PDF explains what was built, what was verified with mocked AWS, what was *not* verified, and links the exact deploy script: `docs/aws-deploy-walkthrough.md` (~20 min, includes teardown). |
 | **How to run** | `pip install -r requirements.txt` → `python -m pytest tests/` → `python scripts/demo.py` (no AWS account needed) |

@@ -8,6 +8,7 @@ after a **7-day grace period** — with dry-run safety on by default.
 Built for the Amazon bootcamp Assignment 2. Runs fully locally against mocked
 AWS (moto) with zero credentials, and deploys to real AWS with one SAM command.
 
+**Repository:** https://github.com/AashrithaSura/cloud-hygiene-bot
 **Submission docs:** [Assignment 2 walkthrough (PDF)](docs/assignment2-submission.pdf) · [Assignment 1 troubleshooting (PDF)](docs/assignment1-troubleshooting.pdf) · see [SUBMISSIONS.md](SUBMISSIONS.md).
 
 ---
