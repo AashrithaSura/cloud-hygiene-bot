@@ -1,0 +1,190 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Cloud Hygiene & Cost Optimization Bot
+  - ScanFunction: scheduled discovery + owner notification (EventBridge)
+  - CleanupFunction: scheduled safe cleanup + approval intake (SNS -> Lambda)
+  - DynamoDB tracking + audit tables, SNS topic, custom CloudWatch metrics
+
+Parameters:
+  ScanSchedule:
+    Type: String
+    Default: 'rate(1 day)'
+    Description: EventBridge schedule for the discovery scan
+  CleanupSchedule:
+    Type: String
+    Default: 'rate(1 day)'
+    Description: EventBridge schedule for the cleanup run
+  ScanRegions:
+    Type: String
+    Default: 'us-east-1'
+    Description: Comma-separated regions the bot scans
+  ArchiveBucketName:
+    Type: String
+    Default: ''
+    Description: Optional S3 archive bucket for pre-delete archiving
+  SlackEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 300
+    MemorySize: 256
+    Architectures: [x86_64]
+
+Resources:
+  # --------------------------------------------------------------------- tables
+  ResourceTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: cloud-hygiene-resources
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: resource_id
+          AttributeType: S
+        - AttributeName: region
+          AttributeType: S
+      KeySchema:
+        - AttributeName: resource_id
+          KeyType: HASH
+        - AttributeName: region
+          KeyType: RANGE
+
+  AuditTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: cloud-hygiene-audit
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: resource_id
+          AttributeType: S
+        - AttributeName: sort_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: resource_id
+          KeyType: HASH
+        - AttributeName: sort_key
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  # ---------------------------------------------------------------------- SNS
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cloud-hygiene-notifications
+      DisplayName: Cloud Hygiene Bot Notifications
+
+  # ------------------------------------------------------------------- Lambda
+  HygieneScanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloud-hygiene-scan
+      Handler: src.lambda_handlers.scan_handler.lambda_handler
+      CodeUri: ../
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref NotificationTopic
+          DYNAMODB_TABLE: !Ref ResourceTable
+          HYGIENE_SCAN_REGIONS: !Ref ScanRegions
+          SLACK_ENABLED: !Ref SlackEnabled
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - ec2:DescribeVolumes
+                - ec2:DescribeVolumesModifications
+                - rds:DescribeDBInstances
+                - cloudwatch:GetMetricStatistics
+                - cloudwatch:ListMetrics
+                - s3:ListAllMyBuckets
+                - s3:GetBucketTagging
+                - s3:ListBucket
+                - s3:GetBucketLocation
+                - sts:GetCallerIdentity
+              Resource: '*'
+            - Effect: Allow
+              Action:
+                - s3:ListAccessAnalyses      # optional access evidence
+                - s3:ListFindings
+              Resource: '*'
+      Events:
+        DailyScan:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref ScanSchedule
+            Description: Daily hygiene scan
+
+  HygieneCleanupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: cloud-hygiene-cleanup
+      Handler: src.lambda_handlers.cleanup_handler.lambda_handler
+      CodeUri: ../
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref NotificationTopic
+          DYNAMODB_TABLE: !Ref ResourceTable
+          S3_ARCHIVE_BUCKET: !Ref ArchiveBucketName
+          # Execution stays OFF until an operator sets CLEANUP_EXECUTE=true
+          # in this function's environment AND flips cleanup.dry_run in config.
+          CLEANUP_EXECUTE: 'false'
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - ec2:DescribeVolumes
+                - ec2:DeleteVolume
+                - rds:DescribeDBInstances
+                - rds:CreateDBSnapshot
+                - rds:DeleteDBInstance
+                - s3:ListAllMyBuckets
+                - s3:ListBucket
+                - s3:GetObject
+                - s3:PutObject
+                - s3:DeleteObject
+                - s3:DeleteBucket
+                - s3:HeadBucket
+              Resource: '*'
+      Events:
+        DailyCleanup:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref CleanupSchedule
+            Description: Daily safe-cleanup run
+        ApprovalIntake:
+          Type: SNS
+          Properties:
+            Topic: !Ref NotificationTopic
+
+  # ------------------------------------------------------------- CloudWatch
+  HygieneDashboardAlarms:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cloud-hygiene-scan-errors
+      Namespace: CloudHygieneBot
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ScanFunctionArn:
+    Value: !GetAtt HygieneScanFunction.Arn
+  CleanupFunctionArn:
+    Value: !GetAtt HygieneCleanupFunction.Arn
+  NotificationTopicArn:
+    Value: !Ref NotificationTopic
+  ResourceTableName:
+    Value: !Ref ResourceTable
+  AuditTableName:
+    Value: !Ref AuditTable

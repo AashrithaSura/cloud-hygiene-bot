@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Test / tooling caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets and environment — never commit
+.env
+*.pem
+*.key
+
+# Local scan reports
+reports/
+scan_report*.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,9 @@
+{
+  "Label": "CPUUtilization",
+  "Datapoints": [
+    {"Timestamp": "2026-12-20T00:00:00Z", "Average": 0.72, "Unit": "Percent"},
+    {"Timestamp": "2026-12-21T00:00:00Z", "Average": 0.95, "Unit": "Percent"},
+    {"Timestamp": "2026-12-22T00:00:00Z", "Average": 1.10, "Unit": "Percent"},
+    {"Timestamp": "2026-12-23T00:00:00Z", "Average": 0.64, "Unit": "Percent"}
+  ]
+}

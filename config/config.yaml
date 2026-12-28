@@ -1,0 +1,153 @@
+# =============================================================================
+# Cloud Hygiene & Cost Optimization Bot - configuration
+# Every scanner, the cost estimator, the notifier and the cleanup manager read
+# from this file. Secrets NEVER live here - they come from environment
+# variables / AWS Secrets Manager (see .env.example).
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Global scan settings
+# -----------------------------------------------------------------------------
+scan:
+  regions:
+    - us-east-1
+    # - eu-west-1        # add more non-prod regions here
+  # Only resources whose tags match these environments are considered.
+  # Resources tagged environment=prod (or any value NOT in this list) are
+  # treated as production and are NEVER cleaned up automatically.
+  allowed_environments:
+    - dev
+    - development
+    - test
+    - staging
+    - sandbox
+    - demo
+  # Tag keys that explicitly opt a resource OUT of automation.
+  protected_tag_keys:
+    - do-not-delete
+    - hygiene-protected
+  protected_tag_values:
+    - "true"
+    - "yes"
+    - "1"
+
+# -----------------------------------------------------------------------------
+# EBS scanner
+# -----------------------------------------------------------------------------
+ebs:
+  enabled: true
+  # A volume is "unattached" when its state is "available".
+  # Only volumes available for at least this many hours are reported
+  # (guards against volumes that are temporarily detached).
+  min_available_hours: 24
+
+# -----------------------------------------------------------------------------
+# RDS scanner
+# -----------------------------------------------------------------------------
+rds:
+  enabled: true
+  # An instance is considered idle when BOTH thresholds are met for the
+  # lookback window. CloudWatch statistics are computed over `lookback_days`
+  # of data.
+  idle_thresholds:
+    max_avg_cpu_percent: 5.0        # average CPUUtilization below this %
+    max_avg_connections: 3.0        # average DatabaseConnections below this
+  lookback_days: 14
+  # Engine families we know how to price/delete safely.
+  supported_engines:
+    - mysql
+    - postgres
+    - mariadb
+
+# -----------------------------------------------------------------------------
+# S3 scanner
+# -----------------------------------------------------------------------------
+s3:
+  enabled: true
+  # A bucket is stale when it has no observed access (via S3 Access Analyzer /
+  # bucket access tracking, or last object modification, whichever is
+  # evidence available) for at least this many days.
+  stale_days: 90
+  # Never flag buckets whose name/tag matches these patterns.
+  name_exclude_patterns:
+    - "*-logs"
+    - "*-archive-protected"
+  # Buckets younger than this are never flagged (grace for new projects).
+  min_bucket_age_days: 30
+
+# -----------------------------------------------------------------------------
+# Cost estimator - monthly USD prices. Per-region overrides are optional;
+# missing regions fall back to the us-east-1 defaults.
+# -----------------------------------------------------------------------------
+pricing:
+  default_region: us-east-1
+  ebs:
+    # gp3 gp2 us-east-1 baseline $/GB-month
+    gp3: 0.08
+    gp2: 0.10
+    st1: 0.045
+    sc1: 0.025
+    standard: 0.05
+  rds:
+    # $/hour for on-demand single-AZ instances (us-east-1 baseline)
+    db.t3.micro: 0.017
+    db.t3.small: 0.034
+    db.t3.medium: 0.068
+    db.t2.micro: 0.017
+    db.m5.large: 0.171
+    default_instance_hourly: 0.05   # fallback for unknown instance classes
+  s3:
+    standard: 0.023                 # $/GB-month, first 50 TB
+
+# -----------------------------------------------------------------------------
+# Notifications
+# -----------------------------------------------------------------------------
+notifications:
+  # SNS topic ARN or name - resolved at runtime. If empty, notifications are
+  # logged only (useful for dry-run local demos).
+  sns_topic_arn: ""
+  # Optional Slack incoming-webhook URL. Read from env var SLACK_WEBHOOK_URL;
+  # the value here is only a flag.
+  slack_enabled: true
+  # Hours between reminder notifications (day 3 and day 6 reminders fire
+  # automatically based on this).
+  reminder_days:
+    - 3
+    - 6
+
+# -----------------------------------------------------------------------------
+# Grace period lifecycle
+# -----------------------------------------------------------------------------
+lifecycle:
+  grace_period_days: 7
+  table_name: cloud-hygiene-resources
+  audit_table_name: cloud-hygiene-audit
+
+# -----------------------------------------------------------------------------
+# Cleanup manager
+# -----------------------------------------------------------------------------
+cleanup:
+  # DRY-RUN IS ON BY DEFAULT. Cleanup only performs real deletions for items
+  # explicitly moved to APPROVED in DynamoDB, and even then only when this is
+  # false. Set via env CLEANUP_EXECUTE=true to change.
+  dry_run: true
+  # S3 archiving: eligible objects are copied to this bucket before deletion.
+  archive_bucket: ""               # e.g. my-org-hygiene-archive-us-east-1
+  # RDS final snapshot name prefix.
+  final_snapshot_prefix: hygiene-final-snapshot
+  # Safety: refuse to touch RDS whose instance identifier matches these
+  # substrings even if tags look non-prod.
+  never_delete_rds_patterns:
+    - prod
+    - production
+    - live
+
+# -----------------------------------------------------------------------------
+# Observability
+# -----------------------------------------------------------------------------
+monitoring:
+  log_level: INFO
+  # CloudWatch namespace for custom metrics.
+  metrics_namespace: CloudHygieneBot
+  # Local directory for JSON scan reports (ignored by git).
+  report_dir: reports

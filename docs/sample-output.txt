@@ -1,0 +1,86 @@
+
+======================================================================
+1. Creating simulated AWS resources (moto mocks)
+======================================================================
+Created: 2 EBS volumes (1 protected), 1 RDS instance, 1 stale S3 bucket
+
+======================================================================
+2. Discovery scan (EBS + RDS + S3)
+======================================================================
+  EBS  vol-57b3ea678ae9acf71            $   8.00/mo  [dev]
+       reason: Unattached EBS volume (gp3, 100.0 GiB) available longer than 0h
+  EBS  vol-1a65abdda2edc1298            $  50.00/mo  [PROTECTED]
+       reason: Unattached EBS volume (gp2, 500.0 GiB) available longer than 0h
+  RDS  analytics-sandbox-db             $  14.41/mo  [staging]
+       reason: Idle RDS instance (mysql, db.t3.micro) - low CPU and connections
+  S3   old-marketing-site-assets        $   0.00/mo  [dev]
+       reason: Stale S3 bucket - no activity for >90 days
+
+======================================================================
+3. Owner notification + 7-day grace period
+======================================================================
+  vol-57b3ea678ae9acf71            -> NOTIFIED
+  vol-1a65abdda2edc1298            -> CANCELLED
+  analytics-sandbox-db             -> NOTIFIED
+  old-marketing-site-assets        -> NOTIFIED
+
+======================================================================
+4. Simulate 4 days passing -> day-3 reminder fires
+======================================================================
+  lifecycle summary: {'reminders_sent': 1, 'moved_to_pending': 0, 'unchanged': 3}
+
+======================================================================
+5. Simulate 8 days passing -> grace expired, PENDING_APPROVAL
+======================================================================
+  lifecycle summary: {'reminders_sent': 1, 'moved_to_pending': 1, 'unchanged': 2}
+
+======================================================================
+6. Owner approves eligible items (manual approval)
+======================================================================
+  approved: ['vol-57b3ea678ae9acf71', 'analytics-sandbox-db', 'old-marketing-site-assets']
+  vol-57b3ea678ae9acf71            state: APPROVED
+  analytics-sandbox-db             state: APPROVED
+  old-marketing-site-assets        state: APPROVED
+
+======================================================================
+7. Cleanup run - DRY RUN (default, nothing deleted)
+======================================================================
+{"ts": "2026-12-28T10:46:41.759992+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.759992+00:00\", \"action\": \"CLEANUP_DRY_RUN\", \"resource_id\": \"analytics-sandbox-db\", \"resource_type\": \"rds\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"planned\": true, \"state\": \"APPROVED\"}}", "audit": true}
+{"ts": "2026-12-28T10:46:41.760992+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.760992+00:00\", \"action\": \"CLEANUP_DRY_RUN\", \"resource_id\": \"old-marketing-site-assets\", \"resource_type\": \"s3\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"planned\": true, \"state\": \"APPROVED\"}}", "audit": true}
+{"ts": "2026-12-28T10:46:41.760992+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.760992+00:00\", \"action\": \"CLEANUP_DRY_RUN\", \"resource_id\": \"vol-57b3ea678ae9acf71\", \"resource_type\": \"ebs\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"planned\": true, \"state\": \"APPROVED\"}}", "audit": true}
+  dry-run summary: {'cleaned': 0, 'dry_run': 3, 'cancelled': 0, 'skipped': 0, 'failed': 0}
+
+======================================================================
+8. Cleanup run - EXECUTE (CLEANUP_EXECUTE=true, still mocked)
+======================================================================
+{"ts": "2026-12-28T10:46:41.790996+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.790996+00:00\", \"action\": \"CLEANUP_DONE\", \"resource_id\": \"analytics-sandbox-db\", \"resource_type\": \"rds\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"dry_run\": false}}", "audit": true}
+{"ts": "2026-12-28T10:46:41.833593+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.833593+00:00\", \"action\": \"CLEANUP_DONE\", \"resource_id\": \"old-marketing-site-assets\", \"resource_type\": \"s3\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"dry_run\": false}}", "audit": true}
+{"ts": "2026-12-28T10:46:41.848618+00:00", "level": "INFO", "logger": "audit", "message": "{\"ts\": \"2026-12-28T10:46:41.848618+00:00\", \"action\": \"CLEANUP_DONE\", \"resource_id\": \"vol-57b3ea678ae9acf71\", \"resource_type\": \"ebs\", \"region\": \"us-east-1\", \"actor\": \"system\", \"details\": {\"dry_run\": false}}", "audit": true}
+  execute summary: {'cleaned': 3, 'dry_run': 0, 'cancelled': 0, 'skipped': 0, 'failed': 0}
+  analytics-sandbox-db final state: CLEANED_UP
+  final snapshots kept: ['hygiene-final-snapshot-analytics-sandbox-db-20261228104641']
+
+======================================================================
+9. Audit trail (last entries)
+======================================================================
+  STATE->PENDING_APPROVAL#2026-12-28T10:46   STATE->PENDING_APPROVAL
+  STATE->PENDING_APPROVAL#2026-12-28T10:46   STATE->PENDING_APPROVAL
+  STATE->PENDING_APPROVAL#2026-12-28T10:46   STATE->PENDING_APPROVAL
+  STATE->NOTIFIED#2026-12-28T10:46:41.4787   STATE->NOTIFIED
+  STATE->NOTIFIED#2026-12-28T10:46:41.4647   STATE->NOTIFIED
+  STATE->NOTIFIED#2026-12-28T10:46:41.4351   STATE->NOTIFIED
+  STATE->CLEANED_UP#2026-12-28T10:46:41.84   STATE->CLEANED_UP
+  STATE->CLEANED_UP#2026-12-28T10:46:41.83   STATE->CLEANED_UP
+  STATE->CLEANED_UP#2026-12-28T10:46:41.78   STATE->CLEANED_UP
+  STATE->CANCELLED#2026-12-28T10:46:41.449   STATE->CANCELLED
+  STATE->APPROVED#2026-12-28T10:46:41.7354   STATE->APPROVED
+  STATE->APPROVED#2026-12-28T10:46:41.7104   STATE->APPROVED
+  STATE->APPROVED#2026-12-28T10:46:41.5513   STATE->APPROVED
+  DISCOVERED#2026-12-28T10:46:41.470747+00   DISCOVERED
+  DISCOVERED#2026-12-28T10:46:41.455746+00   DISCOVERED
+  DISCOVERED#2026-12-28T10:46:41.440211+00   DISCOVERED
+  DISCOVERED#2026-12-28T10:46:41.422178+00   DISCOVERED
+
+======================================================================
+Demo complete - all steps ran against mocked AWS (moto).
+======================================================================
